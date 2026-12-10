@@ -1,0 +1,78 @@
+import json
+import os
+from flask import Flask, request, redirect
+
+app = Flask(__name__)
+FILE_NAME = "books.json"
+
+DEFAULT_BOOKS = [
+    {"title": "مقدمة في بايثون", "author": "أحمد حسن"},
+    {"title": "أساسيات الويب", "author": "سارة محمود"},
+]
+
+def load_books():
+    if not os.path.exists(FILE_NAME):
+        save_books(DEFAULT_BOOKS)
+    with open(FILE_NAME, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+def save_books(data):
+    with open(FILE_NAME, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+@app.route("/", methods=["GET", "POST"])
+def home():
+    books = load_books()
+
+    if request.method == "POST":
+        title = request.form.get("title")
+        author = request.form.get("author")
+        if title and author:
+            books.append({"title": title.strip(), "author": author.strip()})
+            save_books(books)
+        return redirect("/")
+
+    q = request.args.get("q", "").strip()
+    filtered = [
+        (i, b) for i, b in enumerate(books)
+        if not q or q.lower() in b["title"].lower() or q.lower() in b["author"].lower()
+    ]
+
+    items = ""
+    for i, b in filtered:
+        items += f'<li>{b["title"]} - {b["author"]} <a href="/delete/{i}">حذف</a></li>'
+
+    return f"""
+    <div dir="rtl">
+        <h1>نظام إدارة المكتبة</h1>
+        <p>أهلاً بك في مكتبتنا الإلكترونية</p>
+
+        <form method="GET">
+            <input type="text" name="q" value="{q}" placeholder="ابحث باسم الكتاب أو المؤلف">
+            <button type="submit">بحث</button>
+            <a href="/">عرض الكل</a>
+        </form>
+
+        <br>
+
+        <form method="POST">
+            <input type="text" name="title" placeholder="اسم الكتاب" required>
+            <input type="text" name="author" placeholder="اسم المؤلف" required>
+            <button type="submit">إضافة كتاب</button>
+        </form>
+
+        <h3>الكتب الموجودة:</h3>
+        <ul>{items}</ul>
+    </div>
+    """
+
+@app.route("/delete/<int:index>")
+def delete_book(index):
+    books = load_books()
+    if 0 <= index < len(books):
+        books.pop(index)
+        save_books(books)
+    return redirect("/")
+
+if __name__ == "__main__":
+    app.run(debug=True)
